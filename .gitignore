@@ -1,0 +1,5 @@
+.env
+*.session
+appsettings.Local.json
+**/bin/
+**/obj/
