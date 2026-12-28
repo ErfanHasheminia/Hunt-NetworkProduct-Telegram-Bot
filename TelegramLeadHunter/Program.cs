@@ -6,9 +6,11 @@ using TelegramLeadHunter.Config;
 using TelegramLeadHunter.Services;
 
 var contentRoot = FindProjectDirectory();
-var configurationArgs = args.Where(argument => !string.Equals(argument, "--list-chats", StringComparison.OrdinalIgnoreCase)).ToArray();
-DotEnv.Load(Path.Combine(Directory.GetCurrentDirectory(), ".env"));
-DotEnv.Load(Path.Combine(contentRoot, ".env"));
+var configurationArgs = args.Where(argument =>
+    !string.Equals(argument, "--list-chats", StringComparison.OrdinalIgnoreCase) &&
+    !string.Equals(argument, "--check-config", StringComparison.OrdinalIgnoreCase)).ToArray();
+var envFileFound = DotEnv.Load(Path.Combine(Directory.GetCurrentDirectory(), ".env"));
+envFileFound |= DotEnv.Load(Path.Combine(contentRoot, ".env"));
 
 var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
 {
@@ -30,16 +32,38 @@ builder.Services.AddSingleton<DeduplicationService>();
 builder.Services.AddHttpClient<AlertBotService>();
 builder.Services.AddHostedService<TelegramListenerService>();
 
+using var host = builder.Build();
+var options = host.Services.GetRequiredService<HunterOptions>();
+var logger = host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("StartupConfiguration");
+LogConfigurationDiagnostic(logger, options, envFileFound);
+
+if (args.Contains("--check-config", StringComparer.OrdinalIgnoreCase))
+    return;
+
 if (args.Contains("--list-chats", StringComparer.OrdinalIgnoreCase))
 {
-    using var host = builder.Build();
-    var options = host.Services.GetRequiredService<HunterOptions>();
-    var logger = host.Services.GetRequiredService<ILogger<TelegramClientFactory>>();
-    await ChatListCommand.RunAsync(options, logger, CancellationToken.None);
+    var chatListLogger = host.Services.GetRequiredService<ILogger<TelegramClientFactory>>();
+    await ChatListCommand.RunAsync(options, chatListLogger, CancellationToken.None);
     return;
 }
 
-await builder.Build().RunAsync();
+await host.RunAsync();
+
+static void LogConfigurationDiagnostic(ILogger logger, HunterOptions options, bool envFileFound)
+{
+    var apiHash = options.Telegram.ApiHash;
+    var botToken = options.AlertBot.BotToken;
+    var alertChatId = options.AlertBot.AlertChatId;
+
+    logger.LogInformation(
+        "Configuration loaded: EnvFileFound={EnvFileFound}, ApiId={ApiId}, ApiHash={ApiHash}, " +
+        "BotToken={BotToken}, AlertChatId={AlertChatId}.",
+        envFileFound,
+        options.Telegram.ApiId > 0 ? "set" : "missing",
+        string.IsNullOrWhiteSpace(apiHash) ? "len:0" : $"len:{apiHash.Length}",
+        string.IsNullOrWhiteSpace(botToken) ? "missing" : "set",
+        alertChatId > 0 ? alertChatId : "missing/invalid");
+}
 
 static string FindProjectDirectory()
 {
@@ -51,10 +75,10 @@ static string FindProjectDirectory()
 
 internal static class DotEnv
 {
-    public static void Load(string path)
+    public static bool Load(string path)
     {
         if (!File.Exists(path))
-            return;
+            return false;
 
         foreach (var rawLine in File.ReadLines(path))
         {
@@ -71,5 +95,7 @@ internal static class DotEnv
             if (Environment.GetEnvironmentVariable(key) is null)
                 Environment.SetEnvironmentVariable(key, value);
         }
+
+        return true;
     }
 }

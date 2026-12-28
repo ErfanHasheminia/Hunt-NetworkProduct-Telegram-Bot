@@ -11,6 +11,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.2" />
     <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.2" />
+    <PackageReference Include="StarkSoftProxy" Version="1.6.0" />
     <PackageReference Include="WTelegramClient" Version="4.4.14" />
   </ItemGroup>
 

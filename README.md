@@ -140,6 +140,8 @@ Hunter__Scope__AllowedChatIds__1=-1009876543210
 ```
 
 Use double underscores (`__`) between configuration sections.
+The repository includes a minimal [.env.example](./.env.example) containing the required Telegram and alert-bot keys.
+Run `dotnet run --project TelegramLeadHunter -- --check-config` to verify that configuration is loaded without starting Telegram or calling the Bot API.
 
 ### Configuration keys
 

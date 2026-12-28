@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using TelegramLeadHunter.Config;
 using TL;
+using Starksoft.Net.Proxy;
 
 namespace TelegramLeadHunter.Services;
 
@@ -26,7 +27,7 @@ public sealed class TelegramClientFactory(HunterOptions options, ILogger<Telegra
                 logger.LogDebug("WTelegram: {Message}", message);
         };
 
-        return new WTelegram.Client(key => key switch
+        var client = new WTelegram.Client(key => key switch
         {
             "api_id" => telegram.ApiId.ToString(),
             "api_hash" => telegram.ApiHash,
@@ -38,6 +39,14 @@ public sealed class TelegramClientFactory(HunterOptions options, ILogger<Telegra
             "session_pathname" => sessionPath,
             _ => null
         });
+
+        client.TcpHandler = (address, port) =>
+        {
+            var proxy = new Socks5ProxyClient("127.0.0.1", 10808);
+            return Task.Run(() => proxy.CreateConnection(address, port));
+        };
+
+        return client;
     }
 
     public static async Task<User> LoginAsync(WTelegram.Client client)
